@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Auto Fireworks</title>
+<style>
+html,body{
+  margin:0;
+  height:100%;
+  background:linear-gradient(180deg,#040312,#090026 60%,#02020a);
+  overflow:hidden;
+}
+canvas{
+  display:block;
+  width:100vw;
+  height:100vh;
+  touch-action:none;
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<script>
+// ===== Lightweight auto fireworks with rocket trail =====
+
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+let W, H, DPR;
+
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = canvas.width = innerWidth * DPR;
+  H = canvas.height = innerHeight * DPR;
+  canvas.style.width = innerWidth + "px";
+  canvas.style.height = innerHeight + "px";
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+addEventListener("resize", resize);
+resize();
+
+ctx.globalCompositeOperation = "lighter";
+
+const colors = ["#ff3f8e","#ffd166","#06d6a0","#4cc9f0","#b517ff","#ffffff"];
+
+function rand(a,b){return Math.random()*(b-a)+a;}
+function pick(a){return a[(Math.random()*a.length)|0];}
+
+// ===== Particles (explosion) =====
+class P{
+  constructor(x,y,vx,vy,col){
+    this.x=x; this.y=y;
+    this.vx=vx; this.vy=vy;
+    this.life=rand(16,34);
+    this.a=1;
+    this.col=col;
+    this.fade=rand(0.045,0.08);
+    this.gravity=rand(0.2,0.38);
+  }
+  step(){
+    this.vx*=0.96;
+    this.vy*=0.98;
+    this.vy+=this.gravity;
+    this.x+=this.vx;
+    this.y+=this.vy;
+    this.life--;
+    this.a-=this.fade;
+  }
+  draw(){
+    if(this.a<=0) return;
+    ctx.globalAlpha=this.a;
+    ctx.shadowBlur=10;
+    ctx.shadowColor=this.col;
+    ctx.fillStyle=this.col;
+    ctx.beginPath();
+    ctx.arc(this.x,this.y,2,0,Math.PI*2);
+    ctx.fill();
+  }
+}
+
+// ===== Rocket (the small rising spark) =====
+class Rocket{
+  constructor(){
+    this.x = rand(innerWidth*0.2, innerWidth*0.8);
+    this.y = innerHeight + 10;
+    this.vy = rand(-10,-14);
+    // explosion height ≈ 70% screen (clustered for consistency)
+    const base = innerHeight * 0.30; // ~70% up from bottom
+    this.targetY = rand(base - innerHeight*0.05, base + innerHeight*0.05);
+    this.col = pick(colors);
+  }
+  step(){
+    this.vy += 0.25; // gravity slows ascent
+    this.y += this.vy;
+  }
+  draw(){
+    ctx.globalAlpha=1;
+    ctx.shadowBlur=8;
+    ctx.shadowColor=this.col;
+    ctx.fillStyle=this.col;
+    ctx.fillRect(this.x-1,this.y,2,8);
+  }
+}
+
+let parts=[];
+let rockets=[];
+
+// ===== Ring explosion =====
+function explode(x,y){
+  const count = innerWidth < 600 ? 16 : 28;
+  const radiusSpeed = innerWidth < 600 ? 5.5 : 8.5;
+
+  for(let i=0;i<count;i++){
+    const ang=(i/count)*Math.PI*2;
+    const sp=radiusSpeed*(0.9+Math.random()*0.2);
+    parts.push(new P(
+      x,y,
+      Math.cos(ang)*sp,
+      Math.sin(ang)*sp,
+      pick(colors)
+    ));
+  }
+
+  const maxParts = innerWidth < 600 ? 180 : 380;
+  if(parts.length > maxParts) parts.splice(0, parts.length-maxParts);
+}
+
+// ===== Auto launch rockets =====
+let timer=0;
+function autoLaunch(){
+  rockets.push(new Rocket());
+}
+
+// ===== Main loop =====
+function loop(){
+  ctx.globalCompositeOperation="source-over";
+  ctx.fillStyle="rgba(4,4,10,0.25)";
+  ctx.fillRect(0,0,innerWidth,innerHeight);
+  ctx.globalCompositeOperation="lighter";
+
+  timer++;
+  const rate = innerWidth < 600 ? 22 : 14;
+  if(timer % rate === 0) autoLaunch();
+
+  // rockets
+  for(let i=rockets.length-1;i>=0;i--){
+    const r=rockets[i];
+    r.step();
+    r.draw();
+
+    if(r.y <= r.targetY || r.vy >= 0){
+      explode(r.x,r.y);
+      rockets.splice(i,1);
+    }
+  }
+
+  // particles
+  for(let i=parts.length-1;i>=0;i--){
+    const p=parts[i];
+    p.step();
+    p.draw();
+    if(p.life<=0 || p.a<=0 || p.y>innerHeight+20){
+      parts.splice(i,1);
+    }
+  }
+
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
